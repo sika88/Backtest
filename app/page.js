@@ -49,27 +49,26 @@ function Accounts({ onOpen }) {
   const refresh = () => listAccounts().then(setList).catch((e) => setMsg(e.message));
   useEffect(() => { refresh(); }, []);
 
-  async function candles(symbol) {
+  // practice data begins at `origin`, so any start date you pick can be generated
+  async function candles(symbol, origin) {
     const own = await loadCandles(symbol);
-    return own ? { bars: own, demo: false } : { bars: demoBars(symbol, 300), demo: true };
+    return own ? { bars: own, demo: false } : { bars: demoBars(symbol, 420, origin), demo: true };
   }
   async function run(fn) { setMsg('Working…'); try { await fn(); setMsg(''); } catch (e) { setMsg(e.message); } }
 
   const create = (e) => { e.preventDefault(); run(async () => {
-    const { bars, demo } = await candles(f.symbol);
-    let i = f.start ? bars.findIndex((b) => b.timestamp >= Date.parse(f.start)) : Math.floor(bars.length * 0.6);
-    if (i < 0) throw new Error(`Start date is after your data ends (${day(bars[bars.length - 1].timestamp)})`);
-    // indicators need history behind the start: 90 days, or half the file if it is shorter
-    const warm = bars[0].timestamp + Math.min(90 * 864e5, (bars[bars.length - 1].timestamp - bars[0].timestamp) / 2);
-    const min = bars.findIndex((b) => b.timestamp >= warm);
-    if (i < min) {
-      i = min;
-      alert(`Replay will start on ${day(bars[min].timestamp)}, so your indicators have enough earlier candles to read.`);
-    }
+    const picked = f.start ? Date.parse(f.start) : null;
+    const origin = picked === null ? undefined : picked - 120 * 864e5; // 120 days of history before your date
+    const { bars, demo } = await candles(f.symbol, origin);
+    let i = picked === null ? Math.floor(bars.length * 0.6) : bars.findIndex((b) => b.timestamp >= picked);
+    const range = `${day(bars[0].timestamp)} to ${day(bars[bars.length - 1].timestamp)}`;
+    if (i < 0 || (picked !== null && picked < Date.parse(day(bars[0].timestamp))))
+      throw new Error(`Your ${f.symbol} file covers ${range}. Pick a date in that range, or import a file that includes ${f.start}.`);
+    i = Math.max(i, 1);
     const rules = f.kind === 'prop' ? { profitTargetPct: +f.profitTargetPct, dailyLossPct: +f.dailyLossPct, maxDrawdownPct: +f.maxDrawdownPct, drawdownType: f.drawdownType, minDays: +f.minDays } : null;
     const t = bars[i - 1].timestamp;
     const account = await createAccount({ name: f.name, symbol: f.symbol, timeframe: '15m', startTime: t, replayTime: t,
-      state: newState({ kind: f.kind, balance: +f.balance, rules, spread: +f.spread, commission: +f.commission }) });
+      state: { ...newState({ kind: f.kind, balance: +f.balance, rules, spread: +f.spread, commission: +f.commission }), ...(demo && origin !== undefined && { demoFrom: origin }) } });
     onOpen({ account, bars, demo });
   }); };
 
@@ -118,7 +117,7 @@ function Accounts({ onOpen }) {
           <div><b>{a.name}</b> <span className="muted">{a.symbol} · {a.state.kind} · {a.state.status}</span><br />
             ${a.state.balance.toFixed(2)} · {stats(a.state).trades} trades · replay at {day(a.replayTime)}</div>
           <div className="row">
-            <button onClick={() => run(async () => onOpen({ account: a, ...(await candles(a.symbol)) }))}>Open</button>
+            <button onClick={() => run(async () => onOpen({ account: a, ...(await candles(a.symbol, a.state.demoFrom)) }))}>Open</button>
             <button onClick={() => confirm(`Delete "${a.name}" and its trades?`) && run(async () => { await deleteAccount(a.id); await refresh(); })}>Delete</button>
           </div>
         </div>

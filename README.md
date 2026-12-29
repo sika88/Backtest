@@ -17,7 +17,7 @@ Candle-by-candle backtesting with personal and prop firm simulation. Agushie Sca
 `npm test` runs the engine tests.
 
 ## Price data
-The app starts with RANDOM practice data. For real history, download 1-minute candles and import the CSV:
+The app starts with RANDOM practice data, generated around whatever start date you pick. For real history, download 1-minute candles and import the CSV:
 
     npx dukascopy-node -i xauusd -from 2026-01-01 -to 2026-12-01 -t m1 -f csv
 
