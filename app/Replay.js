@@ -149,8 +149,12 @@ export default function Replay({ account, bars, demo, onExit }) {
   const field = (k, label) => <label>{label}<input type="number" step="any" value={order[k]} onChange={(e) => setOrder({ ...order, [k]: e.target.value })} /></label>;
   const stat = (label, value, cls) => <div className="row" style={{ justifyContent: 'space-between' }}><span className="muted">{label}</span><b className={cls}>{value}</b></div>;
 
+  const [side, setSide] = useState(() => prefs.get('side', 290));
+  // same for the order panel; below 180px it closes completely
+  const resizeSide = (w) => { const v = w < 180 ? 0 : Math.round(Math.min(w, 420)); setSide(v); prefs.set('side', v); };
+
   return (
-    <div className="replay" style={{ '--bottom': `${bottom}px` }}>
+    <div className="replay" style={{ '--bottom': `${bottom}px`, '--side': `${side}px` }}>
       <div className="bar row">
         <button onClick={async () => { setPlaying(false); await save(); onExit(); }}>← Back</button>
         <b>{account.symbol}</b>
@@ -164,7 +168,11 @@ export default function Replay({ account, bars, demo, onExit }) {
         {bar.timestamp - bars[0].timestamp < 30 * 864e5 && <span className="err">Little history here: indicators may be blank. Start a new simulation with a later date.</span>}
       </div>
       <div className="chart" ref={el} />
-      <div className="side">
+      <div className="vsplit" title="Drag to resize. Double-click to hide or show."
+        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+        onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && resizeSide(window.innerWidth - e.clientX - 5)}
+        onDoubleClick={() => resizeSide(side > 0 ? 0 : 290)} />
+      <div className={side ? 'side' : 'side closed'}>
         <p className="err">{msg}</p>
         <div className="card">
           {stat('Balance', money(s.balance))}

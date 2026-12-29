@@ -11,10 +11,13 @@ label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:#8b93a7}
 label input,label select{font-size:14px;color:#d1d4dc;width:100%}
 .grid{min-width:0}.grid>*{min-width:0}
 .muted{color:#8b93a7}.err{color:#ff6b6b}.up{color:#26c281}.down{color:#ff5c68}
-.replay{display:grid;grid-template-columns:1fr 290px;grid-template-rows:auto minmax(0,1fr) 10px var(--bottom,140px);height:100dvh}
-.bar{grid-column:1/-1;padding:8px;border-bottom:1px solid #242a38}
+.replay{display:grid;grid-template-columns:minmax(0,1fr) 10px var(--side,290px);grid-template-rows:auto minmax(0,1fr) 10px var(--bottom,140px);height:100dvh}
+.bar{grid-column:1/-1;grid-row:1;padding:8px;border-bottom:1px solid #242a38}
 .chart{grid-column:1;grid-row:2;min-height:0}
-.side{grid-column:2;grid-row:2/5;overflow:auto;border-left:1px solid #242a38;padding:10px}
+.side{grid-column:3;grid-row:2/5;overflow:auto;min-width:0;padding:10px}
+.side.closed{padding:0;overflow:hidden}
+.vsplit{grid-column:2;grid-row:2/5;cursor:col-resize;touch-action:none;background:#1b1f2a;display:grid;place-items:center;user-select:none}
+.vsplit:after{content:'';width:3px;height:48px;border-radius:2px;background:#5b6b95}
 .split{grid-column:1;grid-row:3;cursor:row-resize;touch-action:none;background:#1b1f2a;display:grid;place-items:center;user-select:none}
 .split:after{content:'';width:48px;height:3px;border-radius:2px;background:#5b6b95}
 .bottom{grid-column:1;grid-row:4;overflow:auto;padding:0 8px;min-height:0}
@@ -22,4 +25,4 @@ table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:4px 6px;t
 .modal{position:fixed;inset:0;background:#000a;display:grid;place-items:center;z-index:20}
 .modal>div{width:min(720px,94vw);max-height:88dvh;overflow:auto}
 textarea{width:100%;height:180px;font-family:monospace;font-size:12px}
-@media(max-width:800px){.replay{display:block;height:auto}.chart{height:62dvh}.split{display:none}.side{border-left:0}}
+@media(max-width:800px){.replay{display:block;height:auto}.chart{height:62dvh}.split{display:none}.vsplit{display:none}.side.closed{display:none}}
