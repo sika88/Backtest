@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { supabase, listAccounts, createAccount, deleteAccount, saveCandles, loadCandles } from '../lib/store';
+import { supabase, listAccounts, createAccount, deleteAccount, saveCandles, loadCandles, candleCache, prefs } from '../lib/store';
+import { INTERVALS, downloadHistory } from '../lib/twelvedata';
 import { SYMBOLS, newState, stats } from '../lib/engine';
 import { parseCSV, demoBars } from '../lib/data';
 
@@ -19,7 +20,7 @@ export default function Home() {
   }, []);
   if (user === undefined) return <div className="wrap">Loading…</div>;
   if (!user) return <Login />;
-  if (open) return <Replay account={open.account} bars={open.bars} demo={open.demo} onExit={() => setOpen(null)} />;
+  if (open) return <Replay account={open.account} bars={open.bars} demo={open.demo} source={open.source} onExit={() => setOpen(null)} />;
   return <Accounts onOpen={setOpen} />;
 }
 
@@ -44,32 +45,46 @@ function Login() {
 function Accounts({ onOpen }) {
   const [list, setList] = useState(null), [msg, setMsg] = useState('');
   const [f, setF] = useState({ name: 'My account', kind: 'personal', balance: 10000, symbol: 'XAUUSD', start: '', spread: SYMBOLS.XAUUSD.spread, commission: 0,
-    profitTargetPct: 8, dailyLossPct: 5, maxDrawdownPct: 10, drawdownType: 'static', minDays: 4 });
+    source: 'auto', interval: '5min', profitTargetPct: 8, dailyLossPct: 5, maxDrawdownPct: 10, drawdownType: 'static', minDays: 4 });
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value, ...(k === 'symbol' && { spread: SYMBOLS[e.target.value].spread }) }));
   const refresh = () => listAccounts().then(setList).catch((e) => setMsg(e.message));
   useEffect(() => { refresh(); }, []);
+  const [key, setKey] = useState(() => prefs.get('tdKey', ''));
 
-  // practice data begins at `origin`, so any start date you pick can be generated
-  async function candles(symbol, origin) {
-    const own = await loadCandles(symbol);
-    return own ? { bars: own, demo: false } : { bars: demoBars(symbol, 420, origin), demo: true };
+  // state says where this simulation's prices come from
+  async function candles(symbol, state, replayTime) {
+    if (state.source === 'auto') {
+      if (!key.trim()) throw new Error('Paste your free Twelve Data API key in the form first');
+      const bars = await downloadHistory({ symbol, interval: state.interval, start: state.dataFrom, until: replayTime, key: key.trim(), cache: candleCache, onStatus: setMsg });
+      if (bars.length < 2) throw new Error('No prices were returned for those dates. Try a later start date.');
+      return { bars, demo: false, source: 'Twelve Data prices' };
+    }
+    const own = state.source === 'demo' ? null : await loadCandles(symbol);
+    if (state.source === 'file' && !own) throw new Error(`Import a ${symbol} price file first`);
+    return own ? { bars: own, demo: false } : { bars: demoBars(symbol, 420, state.demoFrom), demo: true };
   }
   async function run(fn) { setMsg('Working…'); try { await fn(); setMsg(''); } catch (e) { setMsg(e.message); } }
 
   const create = (e) => { e.preventDefault(); run(async () => {
     const picked = f.start ? Date.parse(f.start) : null;
-    const origin = picked === null ? undefined : picked - 120 * 864e5; // 120 days of history before your date
-    const { bars, demo } = await candles(f.symbol, origin);
+    if (f.source === 'auto' && picked === null) throw new Error('Choose a replay start date');
+    const data = {
+      source: f.source,
+      ...(f.source === 'auto' && { interval: f.interval, dataFrom: picked }),
+      ...(f.source === 'demo' && picked !== null && { demoFrom: picked - 120 * 864e5 }),
+    };
+    const loaded = await candles(f.symbol, data);
+    const { bars } = loaded;
     let i = picked === null ? Math.floor(bars.length * 0.6) : bars.findIndex((b) => b.timestamp >= picked);
     const range = `${day(bars[0].timestamp)} to ${day(bars[bars.length - 1].timestamp)}`;
     if (i < 0 || (picked !== null && picked < Date.parse(day(bars[0].timestamp))))
-      throw new Error(`Your ${f.symbol} file covers ${range}. Pick a date in that range, or import a file that includes ${f.start}.`);
+      throw new Error(`The ${f.symbol} prices cover ${range}. Pick a date in that range.`);
     i = Math.max(i, 1);
     const rules = f.kind === 'prop' ? { profitTargetPct: +f.profitTargetPct, dailyLossPct: +f.dailyLossPct, maxDrawdownPct: +f.maxDrawdownPct, drawdownType: f.drawdownType, minDays: +f.minDays } : null;
     const t = bars[i - 1].timestamp;
     const account = await createAccount({ name: f.name, symbol: f.symbol, timeframe: '15m', startTime: t, replayTime: t,
-      state: { ...newState({ kind: f.kind, balance: +f.balance, rules, spread: +f.spread, commission: +f.commission }), ...(demo && origin !== undefined && { demoFrom: origin }) } });
-    onOpen({ account, bars, demo });
+      state: { ...newState({ kind: f.kind, balance: +f.balance, rules, spread: +f.spread, commission: +f.commission }), ...data } });
+    onOpen({ account, ...loaded });
   }); };
 
   const importFile = (e) => { const file = e.target.files[0]; if (!file) return; const offset = +document.getElementById('tz').value; run(async () => {
@@ -93,7 +108,9 @@ function Accounts({ onOpen }) {
           <label>Type<select value={f.kind} onChange={set('kind')}><option value="personal">Personal</option><option value="prop">Prop firm challenge</option></select></label>
           {num('balance', 'Starting balance ($)')}
           <label>Market<select value={f.symbol} onChange={set('symbol')}>{Object.keys(SYMBOLS).map((s) => <option key={s}>{s}</option>)}</select></label>
-          <label>Replay start date (optional)<input type="date" value={f.start} onChange={set('start')} /></label>
+          <label>Price data<select value={f.source} onChange={set('source')}><option value="auto">Real prices (automatic)</option><option value="file">My imported file</option><option value="demo">Random practice</option></select></label>
+          {f.source === 'auto' && <label>Candle detail<select value={f.interval} onChange={set('interval')}>{Object.entries(INTERVALS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>}
+          <label>Replay start date<input type="date" required={f.source === 'auto'} min={f.source === 'auto' ? '2020-07-01' : undefined} value={f.start} onChange={set('start')} /></label>
           {num('spread', 'Spread (price)')}
           {num('commission', 'Commission per lot ($)')}
           {f.kind === 'prop' && <>
@@ -102,11 +119,15 @@ function Accounts({ onOpen }) {
             {num('minDays', 'Min trading days', 1)}
           </>}
         </div>
+        <p className="row">
+          <label style={{ flex: 1, minWidth: 220 }}>Twelve Data API key (for real prices)<input type="password" autoComplete="off" value={key} onChange={(e) => { setKey(e.target.value); prefs.set('tdKey', e.target.value); }} /></label>
+          <a href="https://twelvedata.com" target="_blank" rel="noreferrer" style={{ color: '#7ea2ff' }}>Get a free key</a>
+        </p>
         <p><button className="primary">Start replay</button></p>
       </form>
       <div className="card">
         <h3>Price data for {f.symbol}</h3>
-        <p className="muted">Without your own file you get random practice data, not real prices. Import a 1-minute CSV (MT5 export or Dukascopy).</p>
+        <p className="muted">Optional. Import a CSV (MT5 export, for example), then choose "My imported file" above.</p>
         <div className="row">
           <label>File time zone (hours from UTC)<input id="tz" type="number" defaultValue="0" step="0.5" /></label>
           <input type="file" accept=".csv,.txt" onChange={importFile} />
@@ -117,7 +138,7 @@ function Accounts({ onOpen }) {
           <div><b>{a.name}</b> <span className="muted">{a.symbol} · {a.state.kind} · {a.state.status}</span><br />
             ${a.state.balance.toFixed(2)} · {stats(a.state).trades} trades · replay at {day(a.replayTime)}</div>
           <div className="row">
-            <button onClick={() => run(async () => onOpen({ account: a, ...(await candles(a.symbol, a.state.demoFrom)) }))}>Open</button>
+            <button onClick={() => run(async () => onOpen({ account: a, ...(await candles(a.symbol, a.state, a.replayTime)) }))}>Open</button>
             <button onClick={() => confirm(`Delete "${a.name}" and its trades?`) && run(async () => { await deleteAccount(a.id); await refresh(); })}>Delete</button>
           </div>
         </div>

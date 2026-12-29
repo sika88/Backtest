@@ -17,11 +17,11 @@ Candle-by-candle backtesting with personal and prop firm simulation. Agushie Sca
 `npm test` runs the engine tests.
 
 ## Price data
-The app starts with RANDOM practice data, generated around whatever start date you pick. For real history, download 1-minute candles and import the CSV:
-
-    npx dukascopy-node -i xauusd -from 2026-01-01 -to 2026-12-01 -t m1 -f csv
-
-Check the provider's terms of use. MT5 exports also work; set the file time zone when importing.
+- **Real prices (automatic):** paste a free Twelve Data API key into the form and pick a start date (from mid-2020).
+  The key stays in your browser, and downloaded candles are cached there. The free plan has per-minute and daily limits.
+  Check Twelve Data's terms before sharing the site with others.
+- **Imported file:** MT5 export or "date,open,high,low,close" CSV; set the file time zone.
+- **Random practice:** not real prices.
 
 ## How the simulation works
 - Candles are bid prices; buys fill at bid + spread.

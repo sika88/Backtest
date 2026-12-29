@@ -15,7 +15,7 @@ const when = (t) => new Date(t).toISOString().slice(0, 16).replace('T', ' ');
 // inputs may be a definition list (like Agushie Scalp) or a plain { key: value } object
 const defaults = (inputs) => Array.isArray(inputs) ? Object.fromEntries(inputs.map((i) => [i.id, i.defval])) : inputs || {};
 
-export default function Replay({ account, bars, demo, onExit }) {
+export default function Replay({ account, bars, demo, source, onExit }) {
   const sym = SYMBOLS[account.symbol];
   const el = useRef(null), chart = useRef(null), loaded = useRef([]), runtime = useRef(null), stepRef = useRef(null);
   const acc = useRef(structuredClone(account));
@@ -165,6 +165,7 @@ export default function Replay({ account, bars, demo, onExit }) {
         <button onClick={() => setModal('ind')}>Indicators</button>
         <span className="muted">{when(bar.timestamp)} UTC</span>
         {demo && <span className="err">RANDOM practice data</span>}
+        {source && <span className="muted">{source}</span>}
         {bar.timestamp - bars[0].timestamp < 30 * 864e5 && <span className="err">Little history here: indicators may be blank. Start a new simulation with a later date.</span>}
       </div>
       <div className="chart" ref={el} />
