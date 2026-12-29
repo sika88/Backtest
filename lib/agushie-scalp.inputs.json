@@ -1,0 +1,472 @@
+[
+    {
+        "id": "trendTf",
+        "name": "Declared Trend Timeframe",
+        "type": "timeframe",
+        "defval": "240"
+    },
+    {
+        "id": "majorLen",
+        "name": "Major Range: Bars to Confirm High/Low",
+        "type": "int",
+        "defval": 10,
+        "min": 2,
+        "max": 50,
+        "step": 1
+    },
+    {
+        "id": "majorPull",
+        "name": "Major Range: Min Pullback to Lock High/Low (%)",
+        "type": "float",
+        "defval": 23.6,
+        "min": 5,
+        "max": 90,
+        "step": 0.1
+    },
+    {
+        "id": "useMajor",
+        "name": "Trade Only With Major Trend",
+        "type": "bool",
+        "defval": true
+    },
+    {
+        "id": "showInternal",
+        "name": "Also Show Internal BOS/CHoCH (dim)",
+        "type": "bool",
+        "defval": false
+    },
+    {
+        "id": "swingLen",
+        "name": "Internal Swing Pivot Length",
+        "type": "int",
+        "defval": 3,
+        "min": 1,
+        "max": 20,
+        "step": 1
+    },
+    {
+        "id": "consolATR",
+        "name": "Consolidation Range (ATR)",
+        "type": "float",
+        "defval": 2.5,
+        "min": 0.5,
+        "max": 10,
+        "step": 0.1
+    },
+    {
+        "id": "useHTF",
+        "name": "Use Top-Down Higher Timeframes",
+        "type": "bool",
+        "defval": true
+    },
+    {
+        "id": "dailyTf",
+        "name": "Higher TF 1 (Daily bias)",
+        "type": "timeframe",
+        "defval": "1D"
+    },
+    {
+        "id": "weeklyTf",
+        "name": "Higher TF 2 (Weekly bias)",
+        "type": "timeframe",
+        "defval": "1W"
+    },
+    {
+        "id": "reqDaily",
+        "name": "Require Higher TF 1 Alignment",
+        "type": "bool",
+        "defval": true
+    },
+    {
+        "id": "impulseATR",
+        "name": "Impulse Candle Body (ATR)",
+        "type": "float",
+        "defval": 1,
+        "min": 0.3,
+        "max": 5,
+        "step": 0.1
+    },
+    {
+        "id": "bosLook",
+        "name": "Impulse Must Break N-bar Extreme",
+        "type": "int",
+        "defval": 10,
+        "min": 3,
+        "max": 50,
+        "step": 1
+    },
+    {
+        "id": "baseMaxATR",
+        "name": "Zone Base Candle Max (ATR)",
+        "type": "float",
+        "defval": 1.2,
+        "min": 0.2,
+        "max": 5,
+        "step": 0.1
+    },
+    {
+        "id": "imbMinATR",
+        "name": "Min Imbalance Size (ATR)",
+        "type": "float",
+        "defval": 0.15,
+        "min": 0.01,
+        "max": 2,
+        "step": 0.01
+    },
+    {
+        "id": "zoneAge",
+        "name": "Zone / Imbalance Age (bars)",
+        "type": "int",
+        "defval": 250,
+        "min": 20,
+        "max": 2000,
+        "step": 10
+    },
+    {
+        "id": "entryPct",
+        "name": "Entry Inside Zone (0=proximal,100=distal)",
+        "type": "float",
+        "defval": 0,
+        "min": 0,
+        "max": 100,
+        "step": 5
+    },
+    {
+        "id": "slBufATR",
+        "name": "SL Buffer Beyond Zone (ATR)",
+        "type": "float",
+        "defval": 0.1,
+        "min": 0,
+        "max": 2,
+        "step": 0.05
+    },
+    {
+        "id": "maxSLATR",
+        "name": "Max SL Distance (ATR)",
+        "type": "float",
+        "defval": 2.5,
+        "min": 0.5,
+        "max": 10,
+        "step": 0.1
+    },
+    {
+        "id": "maxDistATR",
+        "name": "Max Distance Price to Zone (ATR)",
+        "type": "float",
+        "defval": 8,
+        "min": 1,
+        "max": 30,
+        "step": 0.5
+    },
+    {
+        "id": "eqTolATR",
+        "name": "Equal Highs/Lows Tolerance (ATR)",
+        "type": "float",
+        "defval": 0.1,
+        "min": 0.01,
+        "max": 1,
+        "step": 0.01
+    },
+    {
+        "id": "poolSwings",
+        "name": "Swings Scanned for Equal Levels",
+        "type": "int",
+        "defval": 12,
+        "min": 3,
+        "max": 40,
+        "step": 1
+    },
+    {
+        "id": "poolRangeATR",
+        "name": "Equal Levels Blocking Range (ATR)",
+        "type": "float",
+        "defval": 6,
+        "min": 1,
+        "max": 30,
+        "step": 0.5
+    },
+    {
+        "id": "sweepBars",
+        "name": "Liquidity Sweep Look-back (bars)",
+        "type": "int",
+        "defval": 12,
+        "min": 2,
+        "max": 60,
+        "step": 1
+    },
+    {
+        "id": "momImpATR",
+        "name": "Momentum: Impulse Size (ATR)",
+        "type": "float",
+        "defval": 1.5,
+        "min": 0.5,
+        "max": 10,
+        "step": 0.1
+    },
+    {
+        "id": "momBody",
+        "name": "Momentum: Impulse/Pullback Body Ratio",
+        "type": "float",
+        "defval": 1.3,
+        "min": 1,
+        "max": 5,
+        "step": 0.1
+    },
+    {
+        "id": "momSpeed",
+        "name": "Momentum: Impulse/Pullback Speed Ratio",
+        "type": "float",
+        "defval": 1.5,
+        "min": 1,
+        "max": 8,
+        "step": 0.1
+    },
+    {
+        "id": "engulfATR",
+        "name": "Opposing Engulfing Candle (ATR)",
+        "type": "float",
+        "defval": 1.5,
+        "min": 0.5,
+        "max": 6,
+        "step": 0.1
+    },
+    {
+        "id": "engulfLook",
+        "name": "Engulfed Structure Look-back (bars)",
+        "type": "int",
+        "defval": 5,
+        "min": 2,
+        "max": 20,
+        "step": 1
+    },
+    {
+        "id": "minRR",
+        "name": "Minimum Reward:Risk",
+        "type": "float",
+        "defval": 2,
+        "min": 1,
+        "max": 10,
+        "step": 0.1
+    },
+    {
+        "id": "expiryBars",
+        "name": "Pending Order Expiry (bars)",
+        "type": "int",
+        "defval": 48,
+        "min": 1,
+        "max": 500,
+        "step": 1
+    },
+    {
+        "id": "spread",
+        "name": "Assumed Spread (price units)",
+        "type": "float",
+        "defval": 0,
+        "min": 0,
+        "max": 100,
+        "step": 0.01
+    },
+    {
+        "id": "historyBars",
+        "name": "Back-test Window (bars)",
+        "type": "int",
+        "defval": 3000,
+        "min": 200,
+        "max": 20000,
+        "step": 100
+    },
+    {
+        "id": "closedOnly",
+        "name": "Use Closed Bars Only (no repaint)",
+        "type": "bool",
+        "defval": true
+    },
+    {
+        "id": "exitOnBodyClose",
+        "name": "Exit on Body Close Beyond Zone",
+        "type": "bool",
+        "defval": true
+    },
+    {
+        "id": "showStruct",
+        "name": "Show BOS / CHoCH",
+        "type": "bool",
+        "defval": true
+    },
+    {
+        "id": "showRange",
+        "name": "Show Major Range High/Low",
+        "type": "bool",
+        "defval": true
+    },
+    {
+        "id": "showZones",
+        "name": "Show Supply / Demand Zones",
+        "type": "bool",
+        "defval": true
+    },
+    {
+        "id": "showImbs",
+        "name": "Show Imbalances",
+        "type": "bool",
+        "defval": true
+    },
+    {
+        "id": "showPools",
+        "name": "Show Equal Highs/Lows + Internal Liquidity",
+        "type": "bool",
+        "defval": true
+    },
+    {
+        "id": "showPD",
+        "name": "Show Premium / Discount",
+        "type": "bool",
+        "defval": true
+    },
+    {
+        "id": "showSwings",
+        "name": "Show HH/HL/LH/LL Labels",
+        "type": "bool",
+        "defval": true
+    },
+    {
+        "id": "showTrades",
+        "name": "Show Simulated Trades",
+        "type": "bool",
+        "defval": true
+    },
+    {
+        "id": "showScanner",
+        "name": "Show Scanner",
+        "type": "bool",
+        "defval": true
+    },
+    {
+        "id": "showLabels",
+        "name": "Show Text Labels",
+        "type": "bool",
+        "defval": true
+    },
+    {
+        "id": "maxZones",
+        "name": "Max Zones Drawn",
+        "type": "int",
+        "defval": 30,
+        "min": 5,
+        "max": 100,
+        "step": 1
+    },
+    {
+        "id": "maxStruct",
+        "name": "Max BOS/CHoCH Drawn",
+        "type": "int",
+        "defval": 40,
+        "min": 5,
+        "max": 150,
+        "step": 1
+    },
+    {
+        "id": "scanFont",
+        "name": "Scanner Font Size",
+        "type": "int",
+        "defval": 9,
+        "min": 7,
+        "max": 16,
+        "step": 1
+    },
+    {
+        "id": "scanX",
+        "name": "Scanner X Offset",
+        "type": "int",
+        "defval": 8,
+        "min": 0,
+        "max": 600,
+        "step": 1
+    },
+    {
+        "id": "scanY",
+        "name": "Scanner Y Offset",
+        "type": "int",
+        "defval": 8,
+        "min": 0,
+        "max": 600,
+        "step": 1
+    },
+    {
+        "id": "bullColor",
+        "name": "BOS / Bullish Color",
+        "type": "color",
+        "defval": "#089981",
+        "tab": "style"
+    },
+    {
+        "id": "bearColor",
+        "name": "BOS / Bearish Color",
+        "type": "color",
+        "defval": "#f23645",
+        "tab": "style"
+    },
+    {
+        "id": "chochColor",
+        "name": "CHoCH Color",
+        "type": "color",
+        "defval": "#ff9800",
+        "tab": "style"
+    },
+    {
+        "id": "demandColor",
+        "name": "Demand Zone Color",
+        "type": "color",
+        "defval": "#089981",
+        "tab": "style"
+    },
+    {
+        "id": "supplyColor",
+        "name": "Supply Zone Color",
+        "type": "color",
+        "defval": "#f23645",
+        "tab": "style"
+    },
+    {
+        "id": "imbColor",
+        "name": "Imbalance Color",
+        "type": "color",
+        "defval": "#4a78c8",
+        "tab": "style"
+    },
+    {
+        "id": "eqhColor",
+        "name": "Equal Highs Color",
+        "type": "color",
+        "defval": "#ef5350",
+        "tab": "style"
+    },
+    {
+        "id": "eqlColor",
+        "name": "Equal Lows Color",
+        "type": "color",
+        "defval": "#66bb6a",
+        "tab": "style"
+    },
+    {
+        "id": "irlColor",
+        "name": "Internal Liquidity Color",
+        "type": "color",
+        "defval": "#9e9e9e",
+        "tab": "style"
+    },
+    {
+        "id": "pdColor",
+        "name": "50% Line Color",
+        "type": "color",
+        "defval": "#ffc107",
+        "tab": "style"
+    },
+    {
+        "id": "textColor",
+        "name": "Text Color",
+        "type": "color",
+        "defval": "#d1d4dc",
+        "tab": "style"
+    }
+]
