@@ -27,6 +27,9 @@ export default function Replay({ account, bars, demo, onExit }) {
   const [indicators, setIndicators] = useState([BUILTIN]), [active, setActive] = useState(() => prefs.get('active', ['scalp']));
   const [overrides, setOverrides] = useState(() => prefs.get('inputs', {}));
   const [modal, setModal] = useState(null);
+  const [bottom, setBottom] = useState(() => prefs.get('bottom', 140));
+  // drag the divider to resize the trades table; double-click hides or restores it
+  const resize = (h) => { const v = Math.round(Math.max(0, Math.min(h, window.innerHeight * 0.6))); setBottom(v); prefs.set('bottom', v); };
 
   const s = acc.current.state;
   const bar = bars[cursor.current - 1];
@@ -147,7 +150,7 @@ export default function Replay({ account, bars, demo, onExit }) {
   const stat = (label, value, cls) => <div className="row" style={{ justifyContent: 'space-between' }}><span className="muted">{label}</span><b className={cls}>{value}</b></div>;
 
   return (
-    <div className="replay">
+    <div className="replay" style={{ '--bottom': `${bottom}px` }}>
       <div className="bar row">
         <button onClick={async () => { setPlaying(false); await save(); onExit(); }}>← Back</button>
         <b>{account.symbol}</b>
@@ -192,6 +195,10 @@ export default function Replay({ account, bars, demo, onExit }) {
           {stat('Profit factor', st.profitFactor?.toFixed(2) ?? '–')}{stat('Average R', st.avgR?.toFixed(2) ?? '–')}{stat('Max drawdown', money(st.maxDD))}
         </div>
       </div>
+      <div className="split" title="Drag to resize. Double-click to hide or show."
+        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+        onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && resize(window.innerHeight - e.clientY - 5)}
+        onDoubleClick={() => resize(bottom > 0 ? 0 : 140)} />
       <div className="bottom">
         <table>
           <thead><tr><th>Side</th><th>Lots</th><th>Entry</th><th>SL</th><th>TP</th><th>Exit</th><th>P&L</th><th>Time (UTC)</th><th>Note</th><th></th></tr></thead>
