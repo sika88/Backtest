@@ -59,7 +59,13 @@ function Accounts({ onOpen }) {
     const { bars, demo } = await candles(f.symbol);
     let i = f.start ? bars.findIndex((b) => b.timestamp >= Date.parse(f.start)) : Math.floor(bars.length * 0.6);
     if (i < 0) throw new Error(`Start date is after your data ends (${day(bars[bars.length - 1].timestamp)})`);
-    i = Math.max(i, 200);
+    // indicators need history behind the start: 90 days, or half the file if it is shorter
+    const warm = bars[0].timestamp + Math.min(90 * 864e5, (bars[bars.length - 1].timestamp - bars[0].timestamp) / 2);
+    const min = bars.findIndex((b) => b.timestamp >= warm);
+    if (i < min) {
+      i = min;
+      alert(`Replay will start on ${day(bars[min].timestamp)}, so your indicators have enough earlier candles to read.`);
+    }
     const rules = f.kind === 'prop' ? { profitTargetPct: +f.profitTargetPct, dailyLossPct: +f.dailyLossPct, maxDrawdownPct: +f.maxDrawdownPct, drawdownType: f.drawdownType, minDays: +f.minDays } : null;
     const t = bars[i - 1].timestamp;
     const account = await createAccount({ name: f.name, symbol: f.symbol, timeframe: '15m', startTime: t, replayTime: t,

@@ -158,6 +158,7 @@ export default function Replay({ account, bars, demo, onExit }) {
         <button onClick={() => setModal('ind')}>Indicators</button>
         <span className="muted">{when(bar.timestamp)} UTC</span>
         {demo && <span className="err">RANDOM practice data</span>}
+        {bar.timestamp - bars[0].timestamp < 30 * 864e5 && <span className="err">Little history here: indicators may be blank. Start a new simulation with a later date.</span>}
       </div>
       <div className="chart" ref={el} />
       <div className="side">
