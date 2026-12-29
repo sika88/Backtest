@@ -45,7 +45,7 @@ function Login() {
 function Accounts({ onOpen }) {
   const [list, setList] = useState(null), [msg, setMsg] = useState('');
   const [f, setF] = useState({ name: 'My account', kind: 'personal', balance: 10000, symbol: 'XAUUSD', start: '', spread: SYMBOLS.XAUUSD.spread, commission: 0,
-    source: 'auto', interval: '5min', profitTargetPct: 8, dailyLossPct: 5, maxDrawdownPct: 10, drawdownType: 'static', minDays: 4 });
+    source: 'local', interval: '5min', profitTargetPct: 8, dailyLossPct: 5, maxDrawdownPct: 10, drawdownType: 'static', minDays: 4 });
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value, ...(k === 'symbol' && { spread: SYMBOLS[e.target.value].spread }) }));
   const refresh = () => listAccounts().then(setList).catch((e) => setMsg(e.message));
   useEffect(() => { refresh(); }, []);
@@ -71,7 +71,7 @@ function Accounts({ onOpen }) {
     const data = {
       source: f.source,
       ...(f.source === 'auto' && { interval: f.interval, dataFrom: picked }),
-      ...(f.source === 'demo' && picked !== null && { demoFrom: picked - 120 * 864e5 }),
+      ...(f.source === 'local' && picked !== null && { demoFrom: picked - 120 * 864e5 }),
     };
     const loaded = await candles(f.symbol, data);
     const { bars } = loaded;
@@ -108,7 +108,7 @@ function Accounts({ onOpen }) {
           <label>Type<select value={f.kind} onChange={set('kind')}><option value="personal">Personal</option><option value="prop">Prop firm challenge</option></select></label>
           {num('balance', 'Starting balance ($)')}
           <label>Market<select value={f.symbol} onChange={set('symbol')}>{Object.keys(SYMBOLS).map((s) => <option key={s}>{s}</option>)}</select></label>
-          <label>Price data<select value={f.source} onChange={set('source')}><option value="auto">Real prices (automatic)</option><option value="file">My imported file</option><option value="demo">Random practice</option></select></label>
+          <label>Price data<select value={f.source} onChange={set('source')}><option value="local">My file, or practice data</option><option value="auto">Real prices (Twelve Data key)</option></select></label>
           {f.source === 'auto' && <label>Candle detail<select value={f.interval} onChange={set('interval')}>{Object.entries(INTERVALS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>}
           <label>Replay start date<input type="date" required={f.source === 'auto'} min={f.source === 'auto' ? '2020-07-01' : undefined} value={f.start} onChange={set('start')} /></label>
           {num('spread', 'Spread (price)')}
@@ -119,15 +119,15 @@ function Accounts({ onOpen }) {
             {num('minDays', 'Min trading days', 1)}
           </>}
         </div>
-        <p className="row">
+        {f.source === 'auto' && <p className="row">
           <label style={{ flex: 1, minWidth: 220 }}>Twelve Data API key (for real prices)<input type="password" autoComplete="off" value={key} onChange={(e) => { setKey(e.target.value); prefs.set('tdKey', e.target.value); }} /></label>
           <a href="https://twelvedata.com" target="_blank" rel="noreferrer" style={{ color: '#7ea2ff' }}>Get a free key</a>
-        </p>
+        </p>}
         <p><button className="primary">Start replay</button></p>
       </form>
       <div className="card">
         <h3>Price data for {f.symbol}</h3>
-        <p className="muted">Optional. Import a CSV (MT5 export, for example), then choose "My imported file" above.</p>
+        <p className="muted">Optional. Import a CSV (MT5 export, for example), and new simulations for that market will use it.</p>
         <div className="row">
           <label>File time zone (hours from UTC)<input id="tz" type="number" defaultValue="0" step="0.5" /></label>
           <input type="file" accept=".csv,.txt" onChange={importFile} />
