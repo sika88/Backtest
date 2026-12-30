@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newState, placeOrder, step, closeMarket, equity, planOrder } from '../lib/engine.js';
+import { newState, placeOrder, step, closeMarket, equity, planOrder, rewind } from '../lib/engine.js';
 import { resample, parseCSV, demoBars } from '../lib/data.js';
 
 const bar = (i, open, high, low, close) => ({ timestamp: Date.UTC(2026, 0, 5) + i * 60000, open, high, low, close });
@@ -95,4 +95,35 @@ test('projection picks market, limit or stop and sizes by risk', () => {
   const s = personal(), o = p(98, 96, 104);
   assert.equal(placeOrder(s, o, b0), null);
   assert.equal(s.orders[0].lots, 0.5);
+});
+
+test('rewind rebuilds the account as it was at an earlier candle', () => {
+  const bars = [b0, bar(1, 100, 101, 99, 100), bar(2, 100, 104, 100, 104), bar(3, 104, 111, 96, 108), bar(4, 108, 108, 107, 108)];
+  const s = personal(), history = [];
+  for (let i = 0; i < bars.length; i++) {
+    step(s, bars[i], C);
+    if (i === 1) { at(s, { side: 'buy', type: 'market', lots: 1, sl: 90, tp: 110 }, bars[i]); at(s, { side: 'buy', type: 'limit', lots: 1, price: 97 }, bars[i]); }
+    if (i === 4) at(s, { side: 'sell', type: 'market', lots: 1 }, bars[i]);
+    history.push(structuredClone(s));
+  }
+  assert.equal(s.closed.length, 1);
+  const r = rewind(s, bars, 3, C);
+  assert.deepEqual(r, { removed: 1, undone: 2 });
+  const was = history[2];
+  assert.deepEqual([s.balance, s.positions.length, s.orders.length, s.closed.length], [was.balance, 1, 1, 0]);
+  assert.equal(s.orders[0].entry, 97);
+  assert.equal(s.maxEquity, was.maxEquity);
+  step(s, bars[3], C); // replaying the same candle gives the same result
+  assert.deepEqual([s.balance, s.closed.length, s.positions.length], [history[3].balance, 1, 1]);
+});
+
+test('rewind before a breach makes a prop account active again', () => {
+  const bars = [b0, bar(1, 100, 100, 100, 100), bar(2, 100, 100, 40, 50)];
+  const s = prop();
+  step(s, bars[0], C); step(s, bars[1], C);
+  at(s, { side: 'buy', type: 'market', lots: 1 }, bars[1]);
+  step(s, bars[2], C);
+  assert.equal(s.status, 'failed');
+  rewind(s, bars, 2, C);
+  assert.deepEqual([s.status, s.balance, s.positions.length], ['active', 10000, 1]);
 });

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { init, dispose, registerIndicator } from 'klinecharts';
-import { SYMBOLS, planOrder, placeOrder, closeMarket, step, equity, floors, stats } from '../lib/engine';
+import { SYMBOLS, planOrder, placeOrder, closeMarket, step, rewind, equity, floors, stats } from '../lib/engine';
 import { TF, resample, bucketStart } from '../lib/data';
 import { createRuntime } from '../lib/indicator';
 import DrawTools from './DrawTools';
@@ -22,9 +22,11 @@ export default function Replay({ account, bars, demo, source, onExit }) {
   const el = useRef(null), chart = useRef(null), loaded = useRef([]), runtime = useRef(null), stepRef = useRef(null);
   const acc = useRef(structuredClone(account));
   const cursor = useRef((() => { const i = bars.findIndex((b) => b.timestamp > account.replayTime); return i < 0 ? bars.length : i; })());
+  const live = useRef(cursor.current); // furthest candle reached; the cursor is behind it while looking back
+  const [jump, setJump] = useState(0); // bumps to reload the chart after stepping back
   const [, setTick] = useState(0);
   const render = () => setTick((t) => t + 1);
-  const [tf, setTf] = useState(account.timeframe), [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(2);
+  const [tf, setTf] = useState(account.timeframe), [playing, setPlaying] = useState(0), [speed, setSpeed] = useState(2);
   const [msg, setMsg] = useState(''), [order, setOrder] = useState({ type: 'market', lots: 0.1, price: '', sl: '', tp: '' });
   const [indicators, setIndicators] = useState([BUILTIN]), [active, setActive] = useState(() => prefs.get('active', ['scalp']));
   const [overrides, setOverrides] = useState(() => prefs.get('inputs', {}));
@@ -37,6 +39,9 @@ export default function Replay({ account, bars, demo, source, onExit }) {
 
   const s = acc.current.state;
   const bar = bars[cursor.current - 1];
+  const now = bars[live.current - 1]; // account values always use the latest price reached
+  const back = cursor.current < live.current;
+  const LOOKING = 'You are looking back. Press "Trade from here" or "Return to latest" first.';
   const base = bars.length > 1 ? Math.max(1, Math.round(Math.min(...bars.slice(1, 50).map((b, i) => b.timestamp - bars[i].timestamp)) / 60000)) : 1;
 
   const save = () => saveAccount(acc.current).catch((e) => setMsg(`Not saved: ${e.message}`));
@@ -83,7 +88,7 @@ export default function Replay({ account, bars, demo, source, onExit }) {
     chart.current.applyNewData(loaded.current.map((b) => ({ ...b })));
     acc.current.timeframe = tf;
     setLoads((n) => n + 1);
-  }, [tf]);
+  }, [tf, jump]);
 
   // indicators
   useEffect(() => {
@@ -105,28 +110,61 @@ export default function Replay({ account, bars, demo, source, onExit }) {
   const redrawTrades = () => chart.current.overrideIndicator({ name: 'My trades', extendData: Date.now() + Math.random() }, 'candle_pane');
 
   function advance() {
-    if (cursor.current >= bars.length) { setPlaying(false); setMsg('End of data'); return; }
+    if (cursor.current >= bars.length) { setPlaying(0); setMsg('End of data'); return; }
     const ms = TF[tf] * 60000, bucket = bucketStart(bars[cursor.current].timestamp, ms);
     const before = s.closed.length + s.positions.length, status = s.status;
     while (cursor.current < bars.length && bucketStart(bars[cursor.current].timestamp, ms) === bucket) {
-      step(s, bars[cursor.current], sym.contract);
+      // candles you have already been through are only shown again, not traded again
+      if (cursor.current >= live.current) { step(s, bars[cursor.current], sym.contract); live.current++; }
       cursor.current++;
     }
-    acc.current.replayTime = bars[cursor.current - 1].timestamp;
+    acc.current.replayTime = bars[live.current - 1].timestamp;
     let from = cursor.current - 1;
     while (from > 0 && bucketStart(bars[from - 1].timestamp, ms) === bucket) from--;
     const [candle] = resample(bars, ms, from, cursor.current);
     syncData();
     chart.current.updateData(candle);
-    if (s.status !== status) { setPlaying(false); setMsg(s.reason); save(); }
+    if (s.status !== status) { setPlaying(0); setMsg(s.reason); save(); }
     else if (before !== s.closed.length + s.positions.length) save();
     render();
   }
+
+  function retreat() {
+    const ms = TF[tf] * 60000, bucket = bucketStart(bars[cursor.current - 1].timestamp, ms);
+    let i = cursor.current - 1;
+    while (i > 0 && bucketStart(bars[i - 1].timestamp, ms) === bucket) i--;
+    if (i < 1) { setPlaying(0); setMsg('Start of data'); return; }
+    cursor.current = i;
+    setMsg('');
+    setJump((n) => n + 1);
+  }
+
+  function returnToLatest() {
+    setPlaying(0); setMsg('');
+    cursor.current = live.current;
+    setJump((n) => n + 1);
+  }
+
+  function tradeFromHere() {
+    setPlaying(0);
+    const { removed, undone } = rewind(structuredClone(s), bars, cursor.current, sym.contract);
+    if ((removed || undone) && !confirm(`Restart from this candle? ${removed} later trade(s) or order(s) will be deleted and ${undone} will be open or pending again.`)) return;
+    rewind(s, bars, cursor.current, sym.contract);
+    for (const d of s.drawings || []) if (d.extendData?.placed) delete d.extendData.placed;
+    live.current = cursor.current;
+    acc.current.replayTime = bars[cursor.current - 1].timestamp;
+    acc.current.resetTrades = true;
+    setMsg('');
+    setJump((n) => n + 1);
+    changed();
+  }
+  const backRef = useRef(null);
+  backRef.current = retreat;
   stepRef.current = advance;
 
   useEffect(() => {
     if (!playing) { if (chart.current) save(); return; }
-    const t = setInterval(() => stepRef.current(), 1000 / speed);
+    const t = setInterval(() => (playing > 0 ? stepRef : backRef).current(), 1000 / speed);
     const autosave = setInterval(save, 5000);
     return () => { clearInterval(t); clearInterval(autosave); };
   }, [playing, speed, tf]);
@@ -135,7 +173,8 @@ export default function Replay({ account, bars, demo, source, onExit }) {
     const key = (e) => {
       if (/INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName)) return;
       if (e.key === 'ArrowRight') stepRef.current();
-      if (e.key === ' ') { e.preventDefault(); setPlaying((p) => !p); }
+      if (e.key === 'ArrowLeft') backRef.current();
+      if (e.key === ' ') { e.preventDefault(); setPlaying((p) => (p ? 0 : 1)); }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -143,6 +182,7 @@ export default function Replay({ account, bars, demo, source, onExit }) {
 
   const changed = () => { redrawTrades(); save(); render(); };
   function trade(side) {
+    if (back) return setMsg(LOOKING);
     const n = (v) => (v === '' ? null : +v);
     const err = placeOrder(s, { side, type: order.type, lots: +order.lots, price: n(order.price), sl: n(order.sl), tp: n(order.tp) }, bar);
     setMsg(err || '');
@@ -153,6 +193,7 @@ export default function Replay({ account, bars, demo, source, onExit }) {
   projection.plan = (levels) => planOrder(levels, { bid: bars[cursor.current - 1].close, spread: s.spread, contract: sym.contract, risk: s.balance * (+riskPct || 0) / 100 });
   Object.assign(projection, { balance: s.balance, price: bars[cursor.current - 1].close, contract: sym.contract });
   function placeProjection(levels) {
+    if (cursor.current < live.current) { setMsg(LOOKING); return false; }
     const p = projection.plan(levels);
     const err = p.error || placeOrder(s, p, bars[cursor.current - 1]);
     setMsg(err || `${p.side.toUpperCase()} ${p.type} placed: ${p.lots} lots`);
@@ -161,7 +202,7 @@ export default function Replay({ account, bars, demo, source, onExit }) {
   }
   useEffect(() => { prefs.set('riskPct', riskPct); if (loads) redrawTrades(); }, [riskPct]);
 
-  const eq = equity(s, bar.close, sym.contract), st = stats(s), fl = floors(s);
+  const eq = equity(s, now.close, sym.contract), st = stats(s), fl = floors(s);
   const risk = order.sl !== '' ? Math.abs((order.type === 'market' ? bar.close : +order.price) - +order.sl) * +order.lots * sym.contract : null;
   const field = (k, label) => <label>{label}<input type="number" step="any" value={order[k]} onChange={(e) => setOrder({ ...order, [k]: e.target.value })} /></label>;
   const stat = (label, value, cls) => <div className="row" style={{ justifyContent: 'space-between' }}><span className="muted">{label}</span><b className={cls}>{value}</b></div>;
@@ -173,12 +214,15 @@ export default function Replay({ account, bars, demo, source, onExit }) {
   return (
     <div className="replay" style={{ '--bottom': `${bottom}px`, '--side': `${side}px` }}>
       <div className="bar row">
-        <button onClick={async () => { setPlaying(false); await save(); onExit(); }}>← Back</button>
+        <button onClick={async () => { setPlaying(0); await save(); onExit(); }}>← Back</button>
         <b>{account.symbol}</b>
         {Object.keys(TF).filter((t) => TF[t] >= base).map((t) => <button key={t} className={t === tf ? 'primary' : ''} onClick={() => setTf(t)}>{t}</button>)}
-        <button onClick={() => setPlaying(!playing)}>{playing ? '❚❚ Pause' : '▶ Play'}</button>
-        <button onClick={advance} disabled={playing}>Next candle ›</button>
+        <button onClick={retreat} disabled={!!playing}>‹ Prev candle</button>
+        <button onClick={() => setPlaying(playing < 0 ? 0 : -1)}>{playing < 0 ? '❚❚ Pause' : '◀ Reverse'}</button>
+        <button onClick={() => setPlaying(playing > 0 ? 0 : 1)}>{playing > 0 ? '❚❚ Pause' : '▶ Play'}</button>
+        <button onClick={advance} disabled={!!playing}>Next candle ›</button>
         <select value={speed} onChange={(e) => setSpeed(+e.target.value)}>{[1, 2, 5, 10].map((v) => <option key={v} value={v}>{v} candles/s</option>)}</select>
+        {back && <><button className="primary" onClick={returnToLatest}>Return to latest</button><button onClick={tradeFromHere}>Trade from here</button></>}
         <button onClick={() => setModal('ind')}>Indicators</button>
         <span className="muted">{when(bar.timestamp)} UTC</span>
         {demo && <span className="err">RANDOM practice data</span>}
@@ -195,6 +239,7 @@ export default function Replay({ account, bars, demo, source, onExit }) {
         onDoubleClick={() => resizeSide(side > 0 ? 0 : 290)} />
       <div className={side ? 'side' : 'side closed'}>
         <p className={msg.includes(' placed:') ? 'up' : 'err'}>{msg}</p>
+        {back && <p className="muted">Looking back: trading is paused. Your trades are unchanged.</p>}
         <div className="card">
           {stat('Balance', money(s.balance))}
           {stat('Equity', money(eq), eq >= s.start ? 'up' : 'down')}
@@ -216,8 +261,8 @@ export default function Replay({ account, bars, demo, source, onExit }) {
           </div>
           <p className="muted">Bid {bar.close.toFixed(sym.digits)} · Ask {(bar.close + s.spread).toFixed(sym.digits)}{risk ? ` · Risk ≈ ${money(risk)}` : ''}</p>
           <div className="grid" style={{ gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)' }}>
-            <button className="buy" disabled={s.status !== 'active'} onClick={() => trade('buy')}>Buy</button>
-            <button className="sell" disabled={s.status !== 'active'} onClick={() => trade('sell')}>Sell</button>
+            <button className="buy" disabled={s.status !== 'active' || back} onClick={() => trade('buy')}>Buy</button>
+            <button className="sell" disabled={s.status !== 'active' || back} onClick={() => trade('sell')}>Sell</button>
           </div>
         </div>
         <div className="card">
@@ -235,7 +280,7 @@ export default function Replay({ account, bars, demo, source, onExit }) {
           <tbody>
             {[...s.positions, ...s.orders, ...[...s.closed].reverse()].map((p) => {
               const isClosed = p.exit != null, pending = !p.openedAt;
-              const pnl = isClosed ? p.pnl - p.commission : pending ? null : (p.side === 'buy' ? bar.close - p.entry : p.entry - bar.close - s.spread) * p.lots * sym.contract - p.commission;
+              const pnl = isClosed ? p.pnl - p.commission : pending ? null : (p.side === 'buy' ? now.close - p.entry : p.entry - now.close - s.spread) * p.lots * sym.contract - p.commission;
               return (
                 <tr key={p.id}>
                   <td className={p.side === 'buy' ? 'up' : 'down'}>{p.side}{pending ? ` ${p.type}` : ''}</td><td>{p.lots}</td><td>{p.entry.toFixed(sym.digits)}</td>
@@ -244,7 +289,7 @@ export default function Replay({ account, bars, demo, source, onExit }) {
                   <td className={pnl >= 0 ? 'up' : 'down'}>{pnl == null ? '–' : money(pnl)}</td>
                   <td>{p.openedAt ? when(p.openedAt) : '–'}</td>
                   <td><input style={{ width: 130, padding: 2 }} defaultValue={p.note} placeholder="Why this trade?" onBlur={(e) => { p.note = e.target.value; save(); }} /></td>
-                  <td>{!isClosed && s.status === 'active' && <button onClick={() => { if (pending) s.orders = s.orders.filter((o) => o.id !== p.id); else closeMarket(s, p.id, bar, sym.contract); changed(); }}>{pending ? 'Cancel' : 'Close'}</button>}</td>
+                  <td>{!isClosed && s.status === 'active' && !back && <button onClick={() => { if (pending) s.orders = s.orders.filter((o) => o.id !== p.id); else closeMarket(s, p.id, bar, sym.contract); changed(); }}>{pending ? 'Cancel' : 'Close'}</button>}</td>
                 </tr>
               );
             })}
