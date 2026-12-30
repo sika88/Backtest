@@ -4,6 +4,7 @@ import { init, dispose, registerIndicator } from 'klinecharts';
 import { SYMBOLS, placeOrder, closeMarket, step, equity, floors, stats } from '../lib/engine';
 import { TF, resample, bucketStart } from '../lib/data';
 import { createRuntime } from '../lib/indicator';
+import DrawTools from './DrawTools';
 import { saveAccount, listIndicators, addIndicator, removeIndicator, prefs } from '../lib/store';
 import { code as scalpCode } from '../lib/agushie-scalp';
 import scalpInputs from '../lib/agushie-scalp.inputs.json';
@@ -27,6 +28,7 @@ export default function Replay({ account, bars, demo, source, onExit }) {
   const [indicators, setIndicators] = useState([BUILTIN]), [active, setActive] = useState(() => prefs.get('active', ['scalp']));
   const [overrides, setOverrides] = useState(() => prefs.get('inputs', {}));
   const [modal, setModal] = useState(null);
+  const [loads, setLoads] = useState(0); // counts candle reloads, so drawings are re-placed after each one
   const [bottom, setBottom] = useState(() => prefs.get('bottom', 140));
   // drag the divider to resize the trades table; double-click hides or restores it
   const resize = (h) => { const v = Math.round(Math.max(0, Math.min(h, window.innerHeight * 0.6))); setBottom(v); prefs.set('bottom', v); };
@@ -78,6 +80,7 @@ export default function Replay({ account, bars, demo, source, onExit }) {
     loaded.current = resample(bars, ms, from, cursor.current).slice(-MAX_BARS);
     chart.current.applyNewData(loaded.current.map((b) => ({ ...b })));
     acc.current.timeframe = tf;
+    setLoads((n) => n + 1);
   }, [tf]);
 
   // indicators
@@ -168,7 +171,10 @@ export default function Replay({ account, bars, demo, source, onExit }) {
         {source && <span className="muted">{source}</span>}
         {bar.timestamp - bars[0].timestamp < 30 * 864e5 && <span className="err">Little history here: indicators may be blank. Start a new simulation with a later date.</span>}
       </div>
-      <div className="chart" ref={el} />
+      <div className="chart">
+        <div className="canvas" ref={el} />
+        {loads > 0 && <DrawTools chart={chart} store={{ current: s }} ms={TF[tf] * 60000} loads={loads} onChange={save} />}
+      </div>
       <div className="vsplit" title="Drag to resize. Double-click to hide or show."
         onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && resizeSide(window.innerWidth - e.clientX - 5)}

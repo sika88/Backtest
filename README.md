@@ -16,6 +16,10 @@ Candle-by-candle backtesting with personal and prop firm simulation. Agushie Sca
 `npm install`, copy `.env.example` to `.env.local`, then `npm run dev`. With the values left empty, data stays in the browser.
 `npm test` runs the engine tests.
 
+## Drawing tools
+Toolbar on the left of the chart. Click twice (three times for long/short: entry, stop, target) with a short pause
+between clicks. Right-click removes one drawing; Esc cancels. Drawings are saved with the simulation.
+
 ## Price data
 - **Real prices (automatic):** paste a free Twelve Data API key into the form and pick a start date (from mid-2020).
   The key stays in your browser, and downloaded candles are cached there. The free plan has per-minute and daily limits.
