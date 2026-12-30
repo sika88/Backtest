@@ -2,7 +2,7 @@
 
 Candle-by-candle backtesting with personal and prop firm simulation. Agushie Scalp is built in.
 
-**Going back:** use "‹ Prev candle", "◀ Reverse" or the left arrow key. Looking back changes nothing and trading is paused. "Return to latest" jumps forward again; "Trade from here" restarts from the candle on screen, removing what you did after it.
+**Going back:** use "‹ Prev candle", "◀ Reverse" or the left arrow key. Looking back changes nothing until you trade. "Return to latest" jumps forward again. Placing an order (or "Trade from here") restarts from the candle on screen, removing what you did after it; you are asked first if that affects any trade.
 
 ## 1. Supabase
 1. SQL Editor: run `supabase_schema.sql` (skip if already done), then `supabase_update.sql`.

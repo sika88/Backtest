@@ -41,7 +41,6 @@ export default function Replay({ account, bars, demo, source, onExit }) {
   const bar = bars[cursor.current - 1];
   const now = bars[live.current - 1]; // account values always use the latest price reached
   const back = cursor.current < live.current;
-  const LOOKING = 'You are looking back. Press "Trade from here" or "Return to latest" first.';
   const base = bars.length > 1 ? Math.max(1, Math.round(Math.min(...bars.slice(1, 50).map((b, i) => b.timestamp - bars[i].timestamp)) / 60000)) : 1;
 
   const save = () => saveAccount(acc.current).catch((e) => setMsg(`Not saved: ${e.message}`));
@@ -145,10 +144,12 @@ export default function Replay({ account, bars, demo, source, onExit }) {
     setJump((n) => n + 1);
   }
 
-  function tradeFromHere() {
+  // If you are looking back, make the candle on screen the latest one. Returns false if you say no.
+  function restartHere() {
+    if (cursor.current >= live.current) return true;
     setPlaying(0);
     const { removed, undone } = rewind(structuredClone(s), bars, cursor.current, sym.contract);
-    if ((removed || undone) && !confirm(`Restart from this candle? ${removed} later trade(s) or order(s) will be deleted and ${undone} will be open or pending again.`)) return;
+    if ((removed || undone) && !confirm(`Restart from this candle? ${removed} later trade(s) or order(s) will be deleted and ${undone} will be open or pending again.`)) return false;
     rewind(s, bars, cursor.current, sym.contract);
     for (const d of s.drawings || []) if (d.extendData?.placed) delete d.extendData.placed;
     live.current = cursor.current;
@@ -157,6 +158,13 @@ export default function Replay({ account, bars, demo, source, onExit }) {
     setMsg('');
     setJump((n) => n + 1);
     changed();
+    return true;
+  }
+  // the account as it would be at the candle on screen, to check an order before changing anything
+  function stateHere() {
+    const copy = structuredClone(s);
+    if (cursor.current < live.current) rewind(copy, bars, cursor.current, sym.contract);
+    return copy;
   }
   const backRef = useRef(null);
   backRef.current = retreat;
@@ -182,24 +190,32 @@ export default function Replay({ account, bars, demo, source, onExit }) {
 
   const changed = () => { redrawTrades(); save(); render(); };
   function trade(side) {
-    if (back) return setMsg(LOOKING);
     const n = (v) => (v === '' ? null : +v);
-    const err = placeOrder(s, { side, type: order.type, lots: +order.lots, price: n(order.price), sl: n(order.sl), tp: n(order.tp) }, bar);
-    setMsg(err || '');
-    if (!err) changed();
+    const req = { side, type: order.type, lots: +order.lots, price: n(order.price), sl: n(order.sl), tp: n(order.tp) };
+    const here = bars[cursor.current - 1];
+    const err = placeOrder(stateHere(), req, here);
+    if (err) return setMsg(err);
+    if (!restartHere()) return;
+    placeOrder(s, req, here);
+    setMsg(`${side.toUpperCase()} ${order.type} placed: ${req.lots} lots`);
+    changed();
   }
 
   // projections drawn on the chart: size by risk % of balance, then place with one click
   projection.plan = (levels) => planOrder(levels, { bid: bars[cursor.current - 1].close, spread: s.spread, contract: sym.contract, risk: s.balance * (+riskPct || 0) / 100 });
   Object.assign(projection, { balance: s.balance, price: bars[cursor.current - 1].close, contract: sym.contract });
   function placeProjection(levels) {
-    if (cursor.current < live.current) { setMsg(LOOKING); return false; }
-    const p = projection.plan(levels);
-    const err = p.error || placeOrder(s, p, bars[cursor.current - 1]);
-    setMsg(err || `${p.side.toUpperCase()} ${p.type} placed: ${p.lots} lots`);
-    if (!err) changed();
-    return !err;
+    const here = bars[cursor.current - 1], copy = stateHere();
+    const p = planOrder(levels, { bid: here.close, spread: copy.spread, contract: sym.contract, risk: copy.balance * (+riskPct || 0) / 100 });
+    const err = p.error || placeOrder(copy, p, here);
+    if (err) { setMsg(err); return false; }
+    if (!restartHere()) return false;
+    placeOrder(s, p, here);
+    setMsg(`${p.side.toUpperCase()} ${p.type} placed: ${p.lots} lots`);
+    changed();
+    return true;
   }
+  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(''), 6000); return () => clearTimeout(t); }, [msg]);
   useEffect(() => { prefs.set('riskPct', riskPct); if (loads) redrawTrades(); }, [riskPct]);
 
   const eq = equity(s, now.close, sym.contract), st = stats(s), fl = floors(s);
@@ -222,7 +238,7 @@ export default function Replay({ account, bars, demo, source, onExit }) {
         <button onClick={() => setPlaying(playing > 0 ? 0 : 1)}>{playing > 0 ? '❚❚ Pause' : '▶ Play'}</button>
         <button onClick={advance} disabled={!!playing}>Next candle ›</button>
         <select value={speed} onChange={(e) => setSpeed(+e.target.value)}>{[1, 2, 5, 10].map((v) => <option key={v} value={v}>{v} candles/s</option>)}</select>
-        {back && <><button className="primary" onClick={returnToLatest}>Return to latest</button><button onClick={tradeFromHere}>Trade from here</button></>}
+        {back && <><button className="primary" onClick={returnToLatest}>Return to latest</button><button onClick={restartHere}>Trade from here</button></>}
         <button onClick={() => setModal('ind')}>Indicators</button>
         <span className="muted">{when(bar.timestamp)} UTC</span>
         {demo && <span className="err">RANDOM practice data</span>}
@@ -231,6 +247,7 @@ export default function Replay({ account, bars, demo, source, onExit }) {
       </div>
       <div className="chart">
         <div className="canvas" ref={el} />
+        {msg && <button className={msg.includes(' placed:') ? 'toast up' : 'toast err'} onClick={() => setMsg('')}>{msg}</button>}
         {loads > 0 && <DrawTools chart={chart} store={{ current: s }} ms={TF[tf] * 60000} loads={loads} onPlace={placeProjection} onChange={save} />}
       </div>
       <div className="vsplit" title="Drag to resize. Double-click to hide or show."
@@ -238,8 +255,7 @@ export default function Replay({ account, bars, demo, source, onExit }) {
         onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && resizeSide(window.innerWidth - e.clientX - 5)}
         onDoubleClick={() => resizeSide(side > 0 ? 0 : 290)} />
       <div className={side ? 'side' : 'side closed'}>
-        <p className={msg.includes(' placed:') ? 'up' : 'err'}>{msg}</p>
-        {back && <p className="muted">Looking back: trading is paused. Your trades are unchanged.</p>}
+        {back && <p className="muted">Looking back. Placing a trade restarts from this candle.</p>}
         <div className="card">
           {stat('Balance', money(s.balance))}
           {stat('Equity', money(eq), eq >= s.start ? 'up' : 'down')}
@@ -261,8 +277,8 @@ export default function Replay({ account, bars, demo, source, onExit }) {
           </div>
           <p className="muted">Bid {bar.close.toFixed(sym.digits)} · Ask {(bar.close + s.spread).toFixed(sym.digits)}{risk ? ` · Risk ≈ ${money(risk)}` : ''}</p>
           <div className="grid" style={{ gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)' }}>
-            <button className="buy" disabled={s.status !== 'active' || back} onClick={() => trade('buy')}>Buy</button>
-            <button className="sell" disabled={s.status !== 'active' || back} onClick={() => trade('sell')}>Sell</button>
+            <button className="buy" disabled={s.status !== 'active' && !back} onClick={() => trade('buy')}>Buy</button>
+            <button className="sell" disabled={s.status !== 'active' && !back} onClick={() => trade('sell')}>Sell</button>
           </div>
         </div>
         <div className="card">
