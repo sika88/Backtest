@@ -151,6 +151,7 @@ export default function Replay({ account, bars, demo, source, onExit }) {
 
   // projections drawn on the chart: size by risk % of balance, then place with one click
   projection.plan = (levels) => planOrder(levels, { bid: bars[cursor.current - 1].close, spread: s.spread, contract: sym.contract, risk: s.balance * (+riskPct || 0) / 100 });
+  Object.assign(projection, { balance: s.balance, price: bars[cursor.current - 1].close, contract: sym.contract });
   function placeProjection(levels) {
     const p = projection.plan(levels);
     const err = p.error || placeOrder(s, p, bars[cursor.current - 1]);

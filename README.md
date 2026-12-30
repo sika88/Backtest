@@ -17,8 +17,9 @@ Candle-by-candle backtesting with personal and prop firm simulation. Agushie Sca
 `npm test` runs the engine tests.
 
 ## Drawing tools
-Toolbar on the left of the chart. Click twice (three times for long/short: entry, stop, target) with a short pause
-between clicks. The long/short drawing has a Place button (market, limit or stop, sized by "Risk %"). Right-click removes one drawing; Esc cancels. Drawings are saved with the simulation.
+Toolbar on the left of the chart. Long/short: one click, then drag entry, stop, target and width, or type the
+prices in the box. Other tools: one or two clicks with a short pause between them. Right-click removes a drawing;
+Esc cancels. Drawings are saved with the simulation.
 
 ## Price data
 - **Real prices (automatic):** paste a free Twelve Data API key into the form and pick a start date (from mid-2020).

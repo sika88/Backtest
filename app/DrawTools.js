@@ -1,12 +1,15 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { registerDrawings } from '../lib/drawings';
+import { registerDrawings, projection } from '../lib/drawings';
 
 const GROUPS = [
   { icon: 'trend', title: 'Lines and shapes', items: [['segment', 'Trend line'], ['rayLine', 'Ray'], ['straightLine', 'Extended line'], ['horizontalStraightLine', 'Horizontal line'], ['horizontalRayLine', 'Horizontal ray'], ['verticalStraightLine', 'Vertical line'], ['rectangle', 'Rectangle'], ['parallelStraightLine', 'Parallel channel']] },
   { icon: 'fib', title: 'Fibonacci', items: [['fibonacciLine', 'Fib retracement']] },
   { icon: 'pattern', title: 'Patterns', items: [['xabcd', 'XABCD pattern'], ['abcd', 'ABCD pattern']] },
-  { icon: 'position', title: 'Position', items: [['position', 'Long / short (entry, stop, target)']] },
+  { icon: 'position', title: 'Forecasting and volume', items: [
+    ['#Forecasting'], ['long', 'Long position'], ['short', 'Short position'], ['forecast', 'Position forecast'], ['barsPattern', 'Bars pattern'],
+    ['#Volume-based'], ['vwap', 'Anchored VWAP'], ['fixedProfile', 'Fixed range volume profile'], ['anchoredProfile', 'Anchored volume profile'],
+    ['#Measurers'], ['priceRange', 'Price range'], ['dateRange', 'Date range'], ['measure', 'Date and price range']] },
   { icon: 'brush', title: 'Brush', items: [['brush', 'Brush']] },
   { icon: 'text', title: 'Text', items: [['note', 'Text']] },
   { icon: 'emoji', title: 'Emoji', items: ['🚀', '✅', '❌', '⚠️', '🔥', '👀'].map((e) => [`note:${e}`, e]) },
@@ -25,6 +28,7 @@ const Icon = ({ name }) => <svg width="19" height="19" viewBox="0 0 24 24" fill=
 // chart: ref to the KLineChart instance. store: ref to the saved simulation state.
 export default function DrawTools({ chart, store, ms, loads, onPlace, onChange }) {
   const [menu, setMenu] = useState(null), [tool, setTool] = useState(null);
+  const [picked, setPicked] = useState(null); // selected long/short: { id, entry, stop, target }
   const [magnet, setMagnet] = useState(false), [stay, setStay] = useState(false), [locked, setLocked] = useState(false), [hidden, setHidden] = useState(false);
   const opts = useRef({}); opts.current = { magnet, stay, locked, hidden, ms };
   const pending = useRef(null), rebuilding = useRef(false), stroke = useRef(null), ink = useRef(null);
@@ -50,30 +54,51 @@ export default function DrawTools({ chart, store, ms, loads, onPlace, onChange }
     if (i < 0) list().push(item); else list()[i] = item;
     onChange();
   }
+  const show = (o) => o.name === 'position' && setPicked({ id: o.id, entry: o.points[0].value, stop: o.points[1].value, target: o.points[2].value });
   const events = (keep) => ({
+    onSelected: ({ overlay }) => { show(overlay); return false; },
+    onDeselected: ({ overlay }) => { setPicked((p) => (p?.id === overlay.id ? null : p)); return false; },
+    onPressedMoving: ({ overlay }) => { show(overlay); return false; },
     onPressedMoveEnd: ({ overlay }) => {
       if (keep) record(overlay);
+      show(overlay);
       return false;
     },
     onClick: ({ overlay, figureKey }) => {
       if (overlay.name !== 'position' || figureKey !== 'place' || pending.current === overlay.id) return false;
-      const [entry, stop, target] = overlay.points.map((p) => p.value), levels = `${entry},${stop},${target}`;
-      if (overlay.extendData?.placed !== levels) {
-        if (place.current({ entry, stop, target })) {
-          overlay.extendData = { placed: levels };
-          record(overlay);
-          chart.current.overrideOverlay({ id: overlay.id, extendData: { placed: levels } });
-        }
-      }
-      return false;
-    },
-    onRemoved: ({ overlay }) => {
-      if (rebuilding.current || overlay.id === pending.current) return false;
-      const i = list().findIndex((d) => d.id === overlay.id);
-      if (i >= 0) { list().splice(i, 1); onChange(); }
+      placeOverlay(overlay);
       return false;
     },
   });
+  function placeOverlay(overlay) {
+    const [entry, stop, target] = overlay.points.map((p) => p.value), levels = `${entry},${stop},${target}`;
+    if (overlay.extendData?.placed === levels) return; // one click, one order
+    if (!place.current({ entry, stop, target })) return;
+    overlay.extendData = { placed: levels };
+    record(overlay);
+    chart.current.overrideOverlay({ id: overlay.id, extendData: { placed: levels } });
+  }
+  // typing exact prices in the box
+  function edit(field, value) {
+    const o = chart.current.getOverlayById(picked.id), v = +value;
+    if (!o || !(v > 0)) return;
+    const points = o.points.map((p) => ({ ...p }));
+    for (const i of field === 'entry' ? [0, 3] : field === 'stop' ? [1] : [2]) if (points[i]) points[i].value = v;
+    chart.current.overrideOverlay({ id: o.id, points });
+    const after = chart.current.getOverlayById(o.id);
+    record(after); show(after);
+  }
+  // one click: entry where you click, stop and target ready to drag
+  function addPosition(long, x, y) {
+    const d = long ? 1 : -1;
+    const [e, sl, tp, end] = chart.current.convertFromPixel([{ x, y }, { x, y: y + d * 60 }, { x, y: y - d * 120 }, { x: x + 200, y }], { paneId: 'candle_pane' });
+    const round = (p) => ({ ...p, value: +p.value.toFixed(store.current.spread < 0.01 ? 5 : 2) });
+    const saved = toSaved([e, sl, tp, end].map(round));
+    const id = create({ name: 'position', points: toChart(saved), ...events(true) });
+    list().push({ id, name: 'position', points: saved }); onChange();
+    show(chart.current.getOverlayById(id));
+  }
+
   const create = (o) => chart.current.createOverlay({ groupId: 'draw', ...(o.name === 'fibonacciLine' && { styles: { text: { color: '#7ea2ff', backgroundColor: 'transparent', borderColor: 'transparent' } } }), lock: opts.current.locked, visible: !opts.current.hidden, mode: mode(), ...o }, 'candle_pane');
 
   function cancel() {
@@ -85,7 +110,7 @@ export default function DrawTools({ chart, store, ms, loads, onPlace, onChange }
     cancel();
     const [name, emoji] = key.split(':');
     setTool(key);
-    if (name === 'brush') return;
+    if (['brush', 'long', 'short'].includes(name)) return; // drawn from the layer over the chart
     const keep = name !== 'measure';
     if (!keep) chart.current.removeOverlay({ name: 'measure' });
     pending.current = create({
@@ -97,6 +122,16 @@ export default function DrawTools({ chart, store, ms, loads, onPlace, onChange }
           if (!value) { setTimeout(() => chart.current.removeOverlay(overlay.id)); setTool(null); return false; }
           overlay.extendData = { text: value };
           setTimeout(() => chart.current.overrideOverlay({ id: overlay.id, extendData: { text: value } }));
+        }
+        if (name === 'barsPattern') {
+          const data = chart.current.getDataList(), n = data.length - 1;
+          const idx = overlay.points.map((p) => Math.max(0, Math.min(n, p.dataIndex ?? n))).sort((a, b) => a - b);
+          const part = data.slice(idx[0], idx[1] + 1).slice(0, 300), base = part[0].open;
+          const extendData = { bars: part.map((b) => [b.open - base, b.high - base, b.low - base, b.close - base].map((v) => +v.toFixed(5))) };
+          // place the copy a little above the original so it can be dragged away
+          overlay.extendData = extendData;
+          overlay.points = [{ ...overlay.points[0], dataIndex: idx[0], timestamp: data[idx[0]].timestamp, value: base + (Math.max(...part.map((b) => b.high)) - Math.min(...part.map((b) => b.low))) * 0.6 }];
+          setTimeout(() => chart.current.overrideOverlay({ id: overlay.id, points: overlay.points, extendData }));
         }
         if (keep) record(overlay);
         if (opts.current.stay) setTimeout(() => start(key)); else setTool(null);
@@ -112,7 +147,8 @@ export default function DrawTools({ chart, store, ms, loads, onPlace, onChange }
     rebuilding.current = true;
     c.removeOverlay({ groupId: 'draw' });
     rebuilding.current = false;
-    pending.current = null; setTool(null);
+    pending.current = null; setTool(null); setPicked(null);
+    projection.bars = () => chart.current.getDataList();
     for (const d of list()) create({ id: d.id, name: d.name, extendData: d.extendData, points: toChart(d.points), ...events(true) });
   }, [loads]);
 
@@ -127,7 +163,7 @@ export default function DrawTools({ chart, store, ms, loads, onPlace, onChange }
     cancel();
     if (list().length && !confirm('Remove all drawings?')) return;
     rebuilding.current = true; chart.current.removeOverlay({ groupId: 'draw' }); rebuilding.current = false;
-    list().length = 0; onChange();
+    list().length = 0; setPicked(null); onChange();
   };
 
   // ---- brush: freehand on a transparent layer over the chart ----
@@ -152,6 +188,14 @@ export default function DrawTools({ chart, store, ms, loads, onPlace, onChange }
     },
   };
 
+  // keep the values box on the other side from the selected position
+  function onRightHalf() {
+    const points = chart.current.getOverlayById(picked.id)?.points;
+    if (!points?.length) return false;
+    const x = chart.current.convertToPixel(points[0], { paneId: 'candle_pane' }).x;
+    return x > chart.current.getSize('candle_pane', 'main').width / 2;
+  }
+
   const button = (icon, title, onClick, on) => <button key={icon} className={on ? 'tool on' : 'tool'} title={title} aria-label={title} onClick={onClick}><Icon name={icon} /></button>;
   return (
     <>
@@ -173,10 +217,32 @@ export default function DrawTools({ chart, store, ms, loads, onPlace, onChange }
       </div>
       {menu && (
         <div className="menu" style={{ top: 4 + (GROUPS.findIndex((g) => g.icon === menu) + 1) * 34 }}>
-          {GROUPS.find((g) => g.icon === menu).items.map(([k, label]) => <button key={k} onClick={() => start(k)}>{label}</button>)}
+          {GROUPS.find((g) => g.icon === menu).items.map(([k, label]) => (k[0] === '#' ? <small key={k}>{k.slice(1)}</small> : <button key={k} onClick={() => start(k)}>{label}</button>))}
         </div>
       )}
       {tool === 'brush' && <svg className="ink" {...brush}><polyline ref={ink} fill="none" stroke="#2962ff" strokeWidth="2" /></svg>}
+      {(tool === 'long' || tool === 'short') && <svg className="ink" onPointerDown={(e) => { const p = at(e); addPosition(tool === 'long', p.x, p.y); if (!opts.current.stay) setTool(null); }} />}
+      {picked && <Ticket left={onRightHalf()} picked={picked} edit={edit} onPlace={() => placeOverlay(chart.current.getOverlayById(picked.id))} onClose={() => setPicked(null)}
+        placed={chart.current.getOverlayById(picked.id)?.extendData?.placed === `${picked.entry},${picked.stop},${picked.target}`} />}
     </>
+  );
+}
+
+// the values of the selected long/short, editable
+function Ticket({ picked, edit, onPlace, onClose, placed, left }) {
+  const plan = projection.plan?.(picked), ok = plan && !plan.error;
+  const field = (k, label, cls) => (
+    <label className={cls}>{label}
+      <input key={`${picked.id}-${picked[k]}`} type="number" step="any" defaultValue={+picked[k].toFixed(5)}
+        onBlur={(e) => +e.target.value !== +picked[k].toFixed(5) && edit(k, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
+    </label>
+  );
+  return (
+    <div className={left ? 'ticket left' : 'ticket'}>
+      <div className="row" style={{ justifyContent: 'space-between' }}><b>{picked.stop < picked.entry ? 'Long' : 'Short'} position</b><button onClick={onClose}>×</button></div>
+      {field('entry', 'Entry')}{field('stop', 'Stop loss (SL)', 'down')}{field('target', 'Take profit (TP)', 'up')}
+      {ok ? <div className="muted">{plan.lots} lots · risk ${plan.loss.toFixed(2)} · reward ${plan.gain.toFixed(2)} · RR {plan.rr.toFixed(2)}</div> : <div className="err">{plan?.error}</div>}
+      <button className="primary" disabled={!ok || placed} onClick={onPlace}>{placed ? 'Order placed ✓' : ok ? `Place ${plan.side} ${plan.type} order` : 'Place order'}</button>
+    </div>
   );
 }

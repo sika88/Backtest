@@ -22,6 +22,11 @@ label input,label select{font-size:14px;color:#d1d4dc;width:100%}
 .menu{position:absolute;left:40px;z-index:5;max-height:80%;overflow:auto;display:flex;flex-direction:column;background:#151924;border:1px solid #2c3242;border-radius:8px;padding:4px}
 .menu button{background:none;border:0;text-align:left;white-space:nowrap}
 .menu button:hover{background:#1f2a48}
+.menu small{color:#8b93a7;text-transform:uppercase;font-size:11px;padding:8px 8px 2px}
+.ticket{position:absolute;right:70px;top:30px;width:200px;z-index:4;display:flex;flex-direction:column;gap:6px;background:#151924ee;border:1px solid #2c3242;border-radius:8px;padding:10px;font-size:12px}
+.ticket.left{left:48px;right:auto}
+.ticket label.up{color:#26c281}.ticket label.down{color:#ff5c68}
+.ticket button{padding:4px 8px}
 .ink{position:absolute;left:38px;top:0;width:calc(100% - 38px);height:100%;z-index:4;cursor:crosshair;touch-action:none}
 .side{grid-column:3;grid-row:2/5;overflow:auto;min-width:0;padding:10px}
 .side.closed{padding:0;overflow:hidden}
