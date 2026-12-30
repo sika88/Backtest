@@ -23,12 +23,13 @@ const PATHS = {
 const Icon = ({ name }) => <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={PATHS[name]} /></svg>;
 
 // chart: ref to the KLineChart instance. store: ref to the saved simulation state.
-export default function DrawTools({ chart, store, ms, loads, onChange }) {
+export default function DrawTools({ chart, store, ms, loads, onPlace, onChange }) {
   const [menu, setMenu] = useState(null), [tool, setTool] = useState(null);
   const [magnet, setMagnet] = useState(false), [stay, setStay] = useState(false), [locked, setLocked] = useState(false), [hidden, setHidden] = useState(false);
   const opts = useRef({}); opts.current = { magnet, stay, locked, hidden, ms };
   const pending = useRef(null), rebuilding = useRef(false), stroke = useRef(null), ink = useRef(null);
   const list = () => (store.current.drawings ||= []);
+  const place = useRef(onPlace); place.current = onPlace; // always the latest price and balance
 
   const mode = () => (opts.current.magnet ? 'weak_magnet' : 'normal');
   const lastBar = () => { const d = chart.current.getDataList(); return { n: d.length - 1, t: d[d.length - 1].timestamp }; };
@@ -50,7 +51,22 @@ export default function DrawTools({ chart, store, ms, loads, onChange }) {
     onChange();
   }
   const events = (keep) => ({
-    onPressedMoveEnd: ({ overlay }) => { if (keep) record(overlay); return false; },
+    onPressedMoveEnd: ({ overlay }) => {
+      if (keep) record(overlay);
+      return false;
+    },
+    onClick: ({ overlay, figureKey }) => {
+      if (overlay.name !== 'position' || figureKey !== 'place' || pending.current === overlay.id) return false;
+      const [entry, stop, target] = overlay.points.map((p) => p.value), levels = `${entry},${stop},${target}`;
+      if (overlay.extendData?.placed !== levels) {
+        if (place.current({ entry, stop, target })) {
+          overlay.extendData = { placed: levels };
+          record(overlay);
+          chart.current.overrideOverlay({ id: overlay.id, extendData: { placed: levels } });
+        }
+      }
+      return false;
+    },
     onRemoved: ({ overlay }) => {
       if (rebuilding.current || overlay.id === pending.current) return false;
       const i = list().findIndex((d) => d.id === overlay.id);

@@ -18,7 +18,7 @@ Candle-by-candle backtesting with personal and prop firm simulation. Agushie Sca
 
 ## Drawing tools
 Toolbar on the left of the chart. Click twice (three times for long/short: entry, stop, target) with a short pause
-between clicks. Right-click removes one drawing; Esc cancels. Drawings are saved with the simulation.
+between clicks. The long/short drawing has a Place button (market, limit or stop, sized by "Risk %"). Right-click removes one drawing; Esc cancels. Drawings are saved with the simulation.
 
 ## Price data
 - **Real prices (automatic):** paste a free Twelve Data API key into the form and pick a start date (from mid-2020).

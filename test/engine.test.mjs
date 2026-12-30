@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newState, placeOrder, step, closeMarket, equity } from '../lib/engine.js';
+import { newState, placeOrder, step, closeMarket, equity, planOrder } from '../lib/engine.js';
 import { resample, parseCSV, demoBars } from '../lib/data.js';
 
 const bar = (i, open, high, low, close) => ({ timestamp: Date.UTC(2026, 0, 5) + i * 60000, open, high, low, close });
@@ -78,4 +78,21 @@ test('CSV formats and resampling', () => {
   assert.equal(resample(mt5, 36e5).length, 2);
   const d = demoBars('EURUSD', 3);
   assert.equal(parseCSV('timestamp,open,high,low,close,volume\n' + d.map((b) => Object.values({ t: b.timestamp, o: b.open, h: b.high, l: b.low, c: b.close, v: b.volume }).join()).join('\n')).length, d.length);
+});
+
+test('projection picks market, limit or stop and sizes by risk', () => {
+  const ctx = { bid: 100, spread: 0.3, contract: 100, risk: 100 };
+  const p = (entry, stop, target) => planOrder({ entry, stop, target }, ctx);
+  assert.equal(p(98, 96, 104).type, 'limit');
+  assert.equal(p(98, 96, 104).lots, 0.5);
+  assert.equal(p(103, 101, 107).type, 'stop');
+  assert.equal(p(100.3, 98.3, 104).type, 'market');
+  assert.equal(p(102, 104, 96).side, 'sell');
+  assert.equal(p(102, 104, 96).type, 'limit');
+  assert.equal(p(97, 99, 90).type, 'stop');
+  assert.match(p(98, 96, 97).error, /opposite/);
+  assert.match(planOrder({ entry: 98, stop: 1, target: 200 }, { ...ctx, risk: 50 }).error, /too small/);
+  const s = personal(), o = p(98, 96, 104);
+  assert.equal(placeOrder(s, o, b0), null);
+  assert.equal(s.orders[0].lots, 0.5);
 });

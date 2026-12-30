@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { init, dispose, registerIndicator } from 'klinecharts';
-import { SYMBOLS, placeOrder, closeMarket, step, equity, floors, stats } from '../lib/engine';
+import { SYMBOLS, planOrder, placeOrder, closeMarket, step, equity, floors, stats } from '../lib/engine';
 import { TF, resample, bucketStart } from '../lib/data';
 import { createRuntime } from '../lib/indicator';
 import DrawTools from './DrawTools';
+import { projection } from '../lib/drawings';
 import { saveAccount, listIndicators, addIndicator, removeIndicator, prefs } from '../lib/store';
 import { code as scalpCode } from '../lib/agushie-scalp';
 import scalpInputs from '../lib/agushie-scalp.inputs.json';
@@ -27,6 +28,7 @@ export default function Replay({ account, bars, demo, source, onExit }) {
   const [msg, setMsg] = useState(''), [order, setOrder] = useState({ type: 'market', lots: 0.1, price: '', sl: '', tp: '' });
   const [indicators, setIndicators] = useState([BUILTIN]), [active, setActive] = useState(() => prefs.get('active', ['scalp']));
   const [overrides, setOverrides] = useState(() => prefs.get('inputs', {}));
+  const [riskPct, setRiskPct] = useState(() => prefs.get('riskPct', 1));
   const [modal, setModal] = useState(null);
   const [loads, setLoads] = useState(0); // counts candle reloads, so drawings are re-placed after each one
   const [bottom, setBottom] = useState(() => prefs.get('bottom', 140));
@@ -147,6 +149,17 @@ export default function Replay({ account, bars, demo, source, onExit }) {
     if (!err) changed();
   }
 
+  // projections drawn on the chart: size by risk % of balance, then place with one click
+  projection.plan = (levels) => planOrder(levels, { bid: bars[cursor.current - 1].close, spread: s.spread, contract: sym.contract, risk: s.balance * (+riskPct || 0) / 100 });
+  function placeProjection(levels) {
+    const p = projection.plan(levels);
+    const err = p.error || placeOrder(s, p, bars[cursor.current - 1]);
+    setMsg(err || `${p.side.toUpperCase()} ${p.type} placed: ${p.lots} lots`);
+    if (!err) changed();
+    return !err;
+  }
+  useEffect(() => { prefs.set('riskPct', riskPct); if (loads) redrawTrades(); }, [riskPct]);
+
   const eq = equity(s, bar.close, sym.contract), st = stats(s), fl = floors(s);
   const risk = order.sl !== '' ? Math.abs((order.type === 'market' ? bar.close : +order.price) - +order.sl) * +order.lots * sym.contract : null;
   const field = (k, label) => <label>{label}<input type="number" step="any" value={order[k]} onChange={(e) => setOrder({ ...order, [k]: e.target.value })} /></label>;
@@ -173,14 +186,14 @@ export default function Replay({ account, bars, demo, source, onExit }) {
       </div>
       <div className="chart">
         <div className="canvas" ref={el} />
-        {loads > 0 && <DrawTools chart={chart} store={{ current: s }} ms={TF[tf] * 60000} loads={loads} onChange={save} />}
+        {loads > 0 && <DrawTools chart={chart} store={{ current: s }} ms={TF[tf] * 60000} loads={loads} onPlace={placeProjection} onChange={save} />}
       </div>
       <div className="vsplit" title="Drag to resize. Double-click to hide or show."
         onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && resizeSide(window.innerWidth - e.clientX - 5)}
         onDoubleClick={() => resizeSide(side > 0 ? 0 : 290)} />
       <div className={side ? 'side' : 'side closed'}>
-        <p className="err">{msg}</p>
+        <p className={msg.includes(' placed:') ? 'up' : 'err'}>{msg}</p>
         <div className="card">
           {stat('Balance', money(s.balance))}
           {stat('Equity', money(eq), eq >= s.start ? 'up' : 'down')}
@@ -198,6 +211,7 @@ export default function Replay({ account, bars, demo, source, onExit }) {
             {field('lots', 'Lots')}
             {order.type !== 'market' && field('price', 'Price')}
             {field('sl', 'Stop loss')}{field('tp', 'Take profit')}
+            <label style={{ gridColumn: '1/-1' }}>Risk % per projection (sets the lots)<input type="number" min="0.1" step="0.1" value={riskPct} onChange={(e) => setRiskPct(e.target.value)} /></label>
           </div>
           <p className="muted">Bid {bar.close.toFixed(sym.digits)} · Ask {(bar.close + s.spread).toFixed(sym.digits)}{risk ? ` · Risk ≈ ${money(risk)}` : ''}</p>
           <div className="grid" style={{ gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)' }}>
